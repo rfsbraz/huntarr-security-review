@@ -1,0 +1,25 @@
+[project]
+name = "huntarr-security-review"
+version = "0.0.0"
+description = "Huntarr vulnerability reproduction lab"
+requires-python = ">=3.11"
+
+[tool.ruff]
+target-version = "py311"
+src = ["scripts", "tests"]
+
+[tool.ruff.lint]
+# Keep defaults plus a few correctness rules; skip E501 to avoid reformatting the proof script.
+extend-select = ["I", "UP", "B", "BLE", "RUF"]
+ignore = ["E501"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["scripts"]
+
+[tool.mypy]
+python_version = "3.11"
+files = ["scripts"]
+ignore_missing_imports = true
+check_untyped_defs = true
+warn_return_any = false

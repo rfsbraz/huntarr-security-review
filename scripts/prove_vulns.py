@@ -14,7 +14,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 
 def build_opener() -> urllib.request.OpenerDirector:
@@ -22,7 +22,7 @@ def build_opener() -> urllib.request.OpenerDirector:
     return urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cookie_jar))
 
 
-def parse_json(body: str) -> Optional[Dict[str, Any]]:
+def parse_json(body: str) -> dict[str, Any] | None:
     try:
         value = json.loads(body)
         if isinstance(value, dict):
@@ -36,11 +36,11 @@ def http_json(
     opener: urllib.request.OpenerDirector,
     method: str,
     url: str,
-    payload: Optional[Dict[str, Any]] = None,
-    headers: Optional[Dict[str, str]] = None,
+    payload: dict[str, Any] | None = None,
+    headers: dict[str, str] | None = None,
     timeout: int = 15,
-) -> Dict[str, Any]:
-    req_headers: Dict[str, str] = {"Accept": "application/json"}
+) -> dict[str, Any]:
+    req_headers: dict[str, str] = {"Accept": "application/json"}
     if headers:
         req_headers.update(headers)
 
@@ -68,7 +68,7 @@ def http_json(
             "json": parse_json(body),
             "ok": False,
         }
-    except Exception as err:  # pragma: no cover - runtime guard
+    except (TimeoutError, OSError, urllib.error.URLError) as err:  # pragma: no cover
         return {"status": None, "body": "", "json": None, "ok": False, "error": str(err)}
 
 
@@ -108,7 +108,7 @@ def ensure_owner_exists(base_url: str, username: str, password: str) -> None:
     http_json(anon, "POST", f"{base_url}/api/setup/clear", payload={})
 
 
-def summarize_response(resp: Dict[str, Any]) -> Dict[str, Any]:
+def summarize_response(resp: dict[str, Any]) -> dict[str, Any]:
     return {
         "status": resp.get("status"),
         "ok": resp.get("ok"),
@@ -117,11 +117,11 @@ def summarize_response(resp: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def write_markdown(path: str, base_url: str, tests: List[Dict[str, Any]]) -> None:
-    lines: List[str] = []
+def write_markdown(path: str, base_url: str, tests: list[dict[str, Any]]) -> None:
+    lines: list[str] = []
     lines.append("# Huntarr Vulnerability Repro Results")
     lines.append("")
-    now_utc = dt.datetime.now(dt.timezone.utc).isoformat().replace("+00:00", "Z")
+    now_utc = dt.datetime.now(dt.UTC).isoformat().replace("+00:00", "Z")
     lines.append(f"- Timestamp (UTC): `{now_utc}`")
     lines.append(f"- Target: `{base_url}`")
     lines.append("")
@@ -165,7 +165,7 @@ def main() -> int:
     wait_for_ready(base_url, args.timeout_sec)
     ensure_owner_exists(base_url, args.admin_user, args.admin_pass)
 
-    tests: List[Dict[str, Any]] = []
+    tests: list[dict[str, Any]] = []
     anon = build_opener()
 
     # Test 1: Unauthenticated settings write and secret leakage in response.
@@ -194,7 +194,7 @@ def main() -> int:
             "passed": bool(t1_resp.get("status") == 200 and leaked_ok),
             "evidence": (
                 f"status={t1_resp.get('status')}, "
-                f"returned general.proxy_password={repr(t1_general.get('proxy_password') if isinstance(t1_general, dict) else None)}"
+                f"returned general.proxy_password={t1_general.get('proxy_password') if isinstance(t1_general, dict) else None!r}"
             ),
             "response": summarize_response(t1_resp),
         }
@@ -211,7 +211,7 @@ def main() -> int:
             "required": True,
             "expected": "Endpoint should reject unauthenticated requests with 401/403.",
             "passed": bool(t2_not_auth_blocked),
-            "evidence": f"status={t2_resp.get('status')} body_error={repr((t2_resp.get('json') or {}).get('error'))}",
+            "evidence": f"status={t2_resp.get('status')} body_error={(t2_resp.get('json') or {}).get('error')!r}",
             "response": summarize_response(t2_resp),
         }
     )
@@ -232,7 +232,7 @@ def main() -> int:
             "required": True,
             "expected": "Unauthenticated request should fail with explicit auth error before token logic.",
             "passed": bool(t3_reached_logic),
-            "evidence": f"status={t3_resp.get('status')} error={repr(t3_err)}",
+            "evidence": f"status={t3_resp.get('status')} error={t3_err!r}",
             "response": summarize_response(t3_resp),
         }
     )
@@ -257,7 +257,8 @@ def main() -> int:
         if t4_access_resp.get("status") == 200:
             break
         time.sleep(1)
-    t4_user = (t4_access_resp.get("json") or {}).get("username")
+    t4_json = t4_access_resp.get("json")
+    t4_user = t4_json.get("username") if isinstance(t4_json, dict) else None
     t4_pass = t4_set_resp.get("status") == 200 and t4_access_resp.get("status") == 200 and bool(t4_user)
     tests.append(
         {
@@ -268,7 +269,7 @@ def main() -> int:
             "passed": bool(t4_pass),
             "evidence": (
                 f"set_status={t4_set_resp.get('status')} "
-                f"user_info_status={t4_access_resp.get('status')} username={repr(t4_user)} attempts={t4_attempts}"
+                f"user_info_status={t4_access_resp.get('status')} username={t4_user!r} attempts={t4_attempts}"
             ),
             "response": {
                 "set_general": summarize_response(t4_set_resp),
@@ -416,7 +417,7 @@ def main() -> int:
     required_tests = [t for t in tests if t.get("required", True)]
 
     summary = {
-        "timestamp_utc": dt.datetime.now(dt.timezone.utc).isoformat().replace("+00:00", "Z"),
+        "timestamp_utc": dt.datetime.now(dt.UTC).isoformat().replace("+00:00", "Z"),
         "target": base_url,
         "tests": tests,
         "all_passed": all(t["passed"] for t in tests),

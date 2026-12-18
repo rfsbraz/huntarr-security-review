@@ -3,3 +3,7 @@ __pycache__/
 .claude/
 *.png
 huntarr-src/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
